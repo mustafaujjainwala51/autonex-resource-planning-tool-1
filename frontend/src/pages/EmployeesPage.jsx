@@ -1,0 +1,397 @@
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { employeeApi } from '../services/api';
+import { Plus, Edit, Trash2, X, User } from 'lucide-react';
+
+const EmployeesPage = () => {
+  const queryClient = useQueryClient();
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState(null);
+  
+  const { data: employees = [], isLoading } = useQuery({
+    queryKey: ['employees'],
+    queryFn: employeeApi.getAll,
+  });
+  
+  const createMutation = useMutation({
+    mutationFn: employeeApi.create,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['employees']);
+      setIsModalOpen(false);
+    },
+  });
+  
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }) => employeeApi.update(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries(['employees']);
+      setIsModalOpen(false);
+      setEditingEmployee(null);
+    },
+  });
+  
+  const deleteMutation = useMutation({
+    mutationFn: employeeApi.delete,
+    onSuccess: () => {
+      queryClient.invalidateQueries(['employees']);
+    },
+  });
+  
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    const data = {
+      name: formData.get('name'),
+      email: formData.get('email'),
+      employee_type: formData.get('employee_type'),
+      working_hours_per_day: parseFloat(formData.get('working_hours_per_day')),
+      weekly_availability: parseFloat(formData.get('weekly_availability')),
+      skills: formData.get('skills').split(',').map(s => s.trim()).filter(Boolean),
+      productivity_baseline: parseFloat(formData.get('productivity_baseline')),
+      status: formData.get('status') || 'active',
+    };
+    
+    if (editingEmployee) {
+      updateMutation.mutate({ id: editingEmployee.id, data });
+    } else {
+      createMutation.mutate(data);
+    }
+  };
+  
+  const getStatusBadge = (status) => {
+    const badges = {
+      'active': 'badge-green',
+      'inactive': 'badge-gray',
+      'on-leave': 'badge-yellow',
+    };
+    return badges[status?.toLowerCase()] || 'badge-blue';
+  };
+  
+  const getTypeBadge = (type) => {
+    const badges = {
+      'Full-Time': 'badge-blue',
+      'Part-Time': 'badge-purple',
+      'Intern': 'badge-orange',
+    };
+    return badges[type] || 'badge-gray';
+  };
+  
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <div className="text-gray-500">Loading employees...</div>
+      </div>
+    );
+  }
+  
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-semibold text-gray-900">Employees</h1>
+          <p className="mt-1 text-sm text-gray-500">Manage team members and their information</p>
+        </div>
+        <button
+          onClick={() => {
+            setEditingEmployee(null);
+            setIsModalOpen(true);
+          }}
+          className="btn btn-primary flex items-center gap-2"
+        >
+          <Plus className="w-4 h-4" />
+          Add Employee
+        </button>
+      </div>
+      
+      <div className="card p-0">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-gray-50 border-b border-gray-200">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Employee</th>
+                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Type</th>
+                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Hours/Day</th>
+                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Hours/Week</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Skills</th>
+                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Productivity</th>
+                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Status</th>
+                <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="bg-white divide-y divide-gray-100">
+              {employees.length === 0 ? (
+                <tr>
+                  <td colSpan="8" className="px-4 py-12 text-center">
+                    <div className="text-gray-400">
+                      <p className="mb-2">No employees yet</p>
+                      <p className="text-sm">Add your first team member to get started</p>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                employees.map((employee) => (
+                  <tr key={employee.id} className="hover:bg-gray-50 transition-colors">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
+                          <User className="w-5 h-5 text-blue-600" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-medium text-sm text-gray-900 truncate">{employee.name}</div>
+                          <div className="text-xs text-gray-500 truncate">{employee.email}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <span className={`badge ${getTypeBadge(employee.employee_type)}`}>
+                        {employee.employee_type}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <div className="font-medium text-sm text-gray-900">{employee.working_hours_per_day}h</div>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <div className="font-medium text-sm text-gray-900">{employee.weekly_availability}h</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1">
+                        {employee.skills && employee.skills.length > 0 ? (
+                          <>
+                            {employee.skills.slice(0, 3).map((skill, idx) => (
+                              <span key={idx} className="inline-flex items-center px-2 py-0.5 rounded text-xs bg-gray-100 text-gray-700 border border-gray-200">
+                                {skill}
+                              </span>
+                            ))}
+                            {employee.skills.length > 3 && (
+                              <span className="text-xs text-gray-500">+{employee.skills.length - 3}</span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-xs text-gray-400">No skills</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <span className={`badge ${employee.productivity_baseline === 1.0 ? 'badge-blue' : 'badge-green'}`}>
+                        {employee.productivity_baseline}x
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <span className={`badge ${getStatusBadge(employee.status)}`}>
+                        {employee.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-center gap-1">
+                        <button
+                          onClick={() => {
+                            setEditingEmployee(employee);
+                            setIsModalOpen(true);
+                          }}
+                          className="p-2 text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                          title="Edit"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (window.confirm(`Delete ${employee.name}?`)) {
+                              deleteMutation.mutate(employee.id);
+                            }
+                          }}
+                          className="p-2 text-red-600 hover:bg-red-50 rounded transition-colors"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      
+      {/* Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-gray-900 bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div className="px-6 py-4 border-b border-gray-200">
+              <div className="flex justify-between items-center">
+                <h2 className="text-xl font-semibold text-gray-900">
+                  {editingEmployee ? 'Edit Employee' : 'Add Employee'}
+                </h2>
+                <button
+                  onClick={() => {
+                    setIsModalOpen(false);
+                    setEditingEmployee(null);
+                  }}
+                  className="text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+            
+            <form onSubmit={handleSubmit} className="p-6">
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Full Name <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      name="name"
+                      required
+                      defaultValue={editingEmployee?.name}
+                      className="input"
+                      placeholder="John Doe"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Email <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="email"
+                      name="email"
+                      required
+                      defaultValue={editingEmployee?.email}
+                      className="input"
+                      placeholder="john@example.com"
+                    />
+                  </div>
+                </div>
+                
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Type <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      name="employee_type"
+                      required
+                      defaultValue={editingEmployee?.employee_type || 'Full-Time'}
+                      className="input"
+                    >
+                      <option value="Full-Time">Full-Time</option>
+                      <option value="Part-Time">Part-Time</option>
+                      <option value="Intern">Intern</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Hours/Day <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      name="working_hours_per_day"
+                      required
+                      step="0.5"
+                      min="1"
+                      max="24"
+                      defaultValue={editingEmployee?.working_hours_per_day || 8}
+                      className="input"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Hours/Week <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      name="weekly_availability"
+                      required
+                      step="0.5"
+                      min="1"
+                      max="168"
+                      defaultValue={editingEmployee?.weekly_availability || 40}
+                      className="input"
+                    />
+                  </div>
+                </div>
+                
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Productivity <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      name="productivity_baseline"
+                      required
+                      step="0.1"
+                      min="0.1"
+                      max="2.0"
+                      defaultValue={editingEmployee?.productivity_baseline || 1.0}
+                      className="input"
+                    />
+                    <p className="mt-1 text-xs text-gray-500">Range: 0.1 - 2.0</p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Status <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      name="status"
+                      required
+                      defaultValue={editingEmployee?.status || 'active'}
+                      className="input"
+                    >
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                      <option value="on-leave">On Leave</option>
+                    </select>
+                  </div>
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Skills (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    name="skills"
+                    placeholder="Python, Data Analysis, Project Management"
+                    defaultValue={editingEmployee?.skills?.join(', ')}
+                    className="input"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">Separate skills with commas</p>
+                </div>
+              </div>
+              
+              <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsModalOpen(false);
+                    setEditingEmployee(null);
+                  }}
+                  className="btn btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={createMutation.isPending || updateMutation.isPending}
+                  className="btn btn-primary"
+                >
+                  {createMutation.isPending || updateMutation.isPending
+                    ? 'Saving...'
+                    : editingEmployee
+                    ? 'Update Employee'
+                    : 'Create Employee'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default EmployeesPage;
